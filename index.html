@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LaTeX Renderer</title>
+
+<!-- MathJax v3 Configuration -->
+<script>
+window.MathJax = {
+  tex: {
+    // Display math by default
+    displayMath: [],
+    inlineMath: [],
+    // Process as raw TeX (no delimiters needed)
+    processEscapes: true,
+    processEnvironments: true,
+    packages: {'[+]': ['ams', 'color', 'boldsymbol', 'newcommand', 'configmacros', 'mathtools', 'unicode']},
+    macros: {
+      // Number fields
+      R: '{\\mathbb{R}}',
+      N: '{\\mathbb{N}}',
+      Z: '{\\mathbb{Z}}',
+      Q: '{\\mathbb{Q}}',
+      C: '{\\mathbb{C}}',
+      F: '{\\mathbb{F}}',
+      // Common shortcuts
+      eps: '{\\varepsilon}',
+      vphi: '{\\varphi}',
+      // Operators
+      dd: ['{\\mathrm{d}#1}', 1],
+      dv: ['{\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}}', 2],
+      pdv: ['{\\frac{\\partial #1}{\\partial #2}}', 2],
+      abs: ['{\\left\\lvert #1 \\right\\rvert}', 1],
+      norm: ['{\\left\\lVert #1 \\right\\rVert}', 1],
+      inner: ['{\\left\\langle #1, #2 \\right\\rangle}', 2],
+      // Dirac notation
+      bra: ['{\\left\\langle #1 \\right\\rvert}', 1],
+      ket: ['{\\left\\lvert #1 \\right\\rangle}', 1],
+      braket: ['{\\left\\langle #1 \\middle\\vert #2 \\right\\rangle}', 2],
+      // Sets
+      set: ['{\\left\\{ #1 \\right\\}}', 1],
+      setcond: ['{\\left\\{ #1 \\;\\middle\\vert\\; #2 \\right\\}}', 2],
+      // Misc
+      inv: ['{#1^{-1}}', 1],
+      conj: ['{\\overline{#1}}', 1],
+      transpose: ['{#1^{\\mathsf{T}}}', 1],
+    },
+    tags: 'ams',
+    tagSide: 'right',
+  },
+  svg: {
+    fontCache: 'local',
+    scale: 1.2,
+  },
+  startup: {
+    typeset: false,
+  },
+};
+</script>
+<script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+
+<style>
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f5f5f5;
+    --bg-tertiary: #e8e8e8;
+    --text-primary: #1a1a1a;
+    --text-secondary: #555555;
+    --border-color: #d0d0d0;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-light: #dbeafe;
+    --error-bg: #fef2f2;
+    --error-text: #dc2626;
+    --success: #16a34a;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08);
+    --radius: 8px;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', monospace;
+    --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans JP', sans-serif;
+    --toolbar-height: 48px;
+    --divider-width: 5px;
+  }
+
+  [data-theme="dark"] {
+    --bg-primary: #1e1e2e;
+    --bg-secondary: #181825;
+    --bg-tertiary: #313244;
+    --text-primary: #cdd6f4;
+    --text-secondary: #a6adc8;
+    --border-color: #45475a;
+    --accent: #89b4fa;
+    --accent-hover: #74c7ec;
+    --accent-light: #1e3a5f;
+    --error-bg: #3b1a1a;
+    --error-text: #f38ba8;
+    --success: #a6e3a1;
+    --shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: var(--font-ui);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  /* ===== Toolbar ===== */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    height: var(--toolbar-height);
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+    box-shadow: var(--shadow);
+    z-index: 10;
+  }
+
+  .toolbar-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin-right: 12px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .toolbar-title .accent {
+    color: var(--accent);
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .toolbar-divider {
+    width: 1px;
+    height: 24px;
+    background: var(--border-color);
+    margin: 0 8px;
+  }
+
+  .toolbar-spacer {
+    flex: 1;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-family: var(--font-ui);
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn:hover {
+    background: var(--bg-tertiary);
+    border-color: var(--accent);
+  }
+
+  .btn-accent {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .btn-accent:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  select.mode-select {
+    padding: 6px 10px;
+    font-size: 13px;
+    font-family: var(--font-ui);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    outline: none;
+  }
+
+  select.mode-select:focus {
+    border-color: var(--accent);
+  }
+
+  /* ===== Main Layout ===== */
+  .main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+
+  .pane-header .status {
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  .status-dot.ready { background: var(--success); }
+  .status-dot.rendering { background: #eab308; }
+  .status-dot.error { background: var(--error-text); }
+
+  /* Editor pane */
+  .editor-pane {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .editor-wrapper {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #latex-input {
+    width: 100%;
+    height: 100%;
+    padding: 20px;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    line-height: 1.7;
+    border: none;
+    outline: none;
+    resize: none;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    tab-size: 2;
+  }
+
+  #latex-input::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.6;
+  }
+
+  /* Divider */
+  .divider {
+    width: var(--divider-width);
+    background: var(--border-color);
+    cursor: col-resize;
+    flex-shrink: 0;
+    transition: background 0.15s;
+    position: relative;
+  }
+
+  .divider:hover,
+  .divider.active {
+    background: var(--accent);
+  }
+
+  /* Preview pane */
+  .preview-pane {
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .preview-wrapper {
+    flex: 1;
+    overflow: auto;
+    padding: 32px;
+    background: var(--bg-primary);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  #preview {
+    max-width: 100%;
+    word-break: break-word;
+  }
+
+  #preview mjx-container {
+    margin: 0 !important;
+  }
+
+  .error-message {
+    padding: 12px 16px;
+    background: var(--error-bg);
+    color: var(--error-text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    border-radius: var(--radius);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .placeholder-text {
+    color: var(--text-secondary);
+    font-size: 15px;
+    opacity: 0.5;
+    text-align: center;
+    padding-top: 40px;
+  }
+
+  /* ===== Export Modal ===== */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+
+  .modal-overlay.active {
+    display: flex;
+  }
+
+  .modal {
+    background: var(--bg-primary);
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    padding: 24px;
+    min-width: 340px;
+    max-width: 90vw;
+  }
+
+  .modal h3 {
+    font-size: 16px;
+    margin-bottom: 16px;
+  }
+
+  .modal-field {
+    margin-bottom: 14px;
+  }
+
+  .modal-field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 6px;
+    color: var(--text-secondary);
+  }
+
+  .modal-field select,
+  .modal-field input {
+    width: 100%;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-family: var(--font-ui);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    outline: none;
+  }
+
+  .modal-field select:focus,
+  .modal-field input:focus {
+    border-color: var(--accent);
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .preview-container {
+    margin-bottom: 14px;
+    padding: 16px;
+    background: var(--bg-secondary);
+    border-radius: 8px;
+    text-align: center;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .preview-container img {
+    max-width: 100%;
+    max-height: 200px;
+  }
+
+  /* ===== Help Panel ===== */
+  .help-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+
+  .help-overlay.active {
+    display: flex;
+  }
+
+  .help-panel {
+    background: var(--bg-primary);
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    padding: 24px 28px;
+    max-width: 600px;
+    max-height: 80vh;
+    overflow-y: auto;
+    width: 90vw;
+  }
+
+  .help-panel h3 {
+    font-size: 16px;
+    margin-bottom: 16px;
+  }
+
+  .help-panel h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-top: 16px;
+    margin-bottom: 8px;
+  }
+
+  .help-panel table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+
+  .help-panel th,
+  .help-panel td {
+    text-align: left;
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .help-panel th {
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .help-panel code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--bg-tertiary);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .help-close {
+    margin-top: 16px;
+    text-align: right;
+  }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 768px) {
+    .main {
+      flex-direction: column;
+    }
+    .divider {
+      width: 100%;
+      height: var(--divider-width);
+      cursor: row-resize;
+    }
+    .toolbar-title {
+      font-size: 14px;
+    }
+    .btn span.btn-label {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Toolbar ===== -->
+<div class="toolbar">
+  <div class="toolbar-title">
+    <span class="accent">LaTeX</span> Renderer
+  </div>
+
+  <div class="toolbar-divider"></div>
+
+  <div class="toolbar-group">
+    <select id="math-mode" class="mode-select" title="数式モード">
+      <option value="display">Display</option>
+      <option value="inline">Inline</option>
+    </select>
+  </div>
+
+  <div class="toolbar-divider"></div>
+
+  <div class="toolbar-group">
+    <button class="btn" id="btn-export" title="エクスポート">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="btn-label">エクスポート</span>
+    </button>
+  </div>
+
+  <div class="toolbar-spacer"></div>
+
+  <div class="toolbar-group">
+    <button class="btn" id="btn-help" title="ヘルプ">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </button>
+    <button class="btn" id="btn-theme" title="テーマ切替">
+      <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ===== Main Panes ===== -->
+<div class="main">
+  <!-- Editor -->
+  <div class="pane editor-pane" id="editor-pane">
+    <div class="pane-header">
+      <span>入力</span>
+      <span class="status" id="char-count">0 chars</span>
+    </div>
+    <div class="editor-wrapper">
+      <textarea id="latex-input" placeholder="LaTeX 数式を入力してください...&#10;&#10;例: \int_{-\infty}^{\infty} e^{-x^2} \, \dd{x} = \sqrt{\pi}" spellcheck="false"></textarea>
+    </div>
+  </div>
+
+  <!-- Divider -->
+  <div class="divider" id="divider"></div>
+
+  <!-- Preview -->
+  <div class="pane preview-pane" id="preview-pane">
+    <div class="pane-header">
+      <span>プレビュー</span>
+      <span class="status" id="render-status">
+        <span class="status-dot ready"></span> 準備完了
+      </span>
+    </div>
+    <div class="preview-wrapper" id="preview-wrapper">
+      <div id="preview">
+        <div class="placeholder-text">左のエディタに数式を入力すると<br>ここにレンダリングされます</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Export Modal ===== -->
+<div class="modal-overlay" id="export-modal">
+  <div class="modal">
+    <h3>エクスポート</h3>
+    <div class="modal-field">
+      <label for="export-format">フォーマット</label>
+      <select id="export-format">
+        <option value="svg">SVG（ベクター）</option>
+        <option value="png">PNG（ラスター）</option>
+      </select>
+    </div>
+    <div class="modal-field" id="scale-field">
+      <label for="export-scale">スケール (PNG)</label>
+      <select id="export-scale">
+        <option value="1">1x</option>
+        <option value="2" selected>2x</option>
+        <option value="3">3x</option>
+        <option value="4">4x</option>
+      </select>
+    </div>
+    <div class="modal-field" id="bg-field">
+      <label for="export-bg">背景</label>
+      <select id="export-bg">
+        <option value="transparent">透過</option>
+        <option value="white">白</option>
+        <option value="black">黒</option>
+      </select>
+    </div>
+    <div class="preview-container" id="export-preview">
+      <span style="color:var(--text-secondary); font-size:13px;">プレビューなし</span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="export-cancel">キャンセル</button>
+      <button class="btn btn-accent" id="export-download">ダウンロード</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Help Panel ===== -->
+<div class="help-overlay" id="help-overlay">
+  <div class="help-panel">
+    <h3>使い方 & 定義済みマクロ</h3>
+    <p style="font-size:13px; color:var(--text-secondary); margin-bottom: 8px;">
+      左のエディタにLaTeX数式を入力すると、リアルタイムでレンダリングされます。<br>
+      <code>$...$</code> や <code>\[...\]</code> のデリミタは不要です。数式をそのまま入力してください。
+    </p>
+
+    <h4>数体系・集合</h4>
+    <table>
+      <tr><th>マクロ</th><th>出力</th></tr>
+      <tr><td><code>\R</code></td><td>ℝ (実数)</td></tr>
+      <tr><td><code>\N</code></td><td>ℕ (自然数)</td></tr>
+      <tr><td><code>\Z</code></td><td>ℤ (整数)</td></tr>
+      <tr><td><code>\Q</code></td><td>ℚ (有理数)</td></tr>
+      <tr><td><code>\C</code></td><td>ℂ (複素数)</td></tr>
+      <tr><td><code>\F</code></td><td>𝔽 (体)</td></tr>
+    </table>
+
+    <h4>微積分・解析</h4>
+    <table>
+      <tr><th>マクロ</th><th>使用例</th><th>説明</th></tr>
+      <tr><td><code>\dd{x}</code></td><td>dx</td><td>微分の d</td></tr>
+      <tr><td><code>\dv{f}{x}</code></td><td>df/dx</td><td>常微分</td></tr>
+      <tr><td><code>\pdv{f}{x}</code></td><td>∂f/∂x</td><td>偏微分</td></tr>
+    </table>
+
+    <h4>括弧・ノルム</h4>
+    <table>
+      <tr><th>マクロ</th><th>説明</th></tr>
+      <tr><td><code>\abs{x}</code></td><td>|x| 絶対値</td></tr>
+      <tr><td><code>\norm{x}</code></td><td>‖x‖ ノルム</td></tr>
+      <tr><td><code>\inner{x}{y}</code></td><td>⟨x, y⟩ 内積</td></tr>
+      <tr><td><code>\set{x}</code></td><td>{x} 集合</td></tr>
+      <tr><td><code>\setcond{x}{P(x)}</code></td><td>{x | P(x)} 条件付き集合</td></tr>
+    </table>
+
+    <h4>量子力学 (Dirac記法)</h4>
+    <table>
+      <tr><th>マクロ</th><th>説明</th></tr>
+      <tr><td><code>\bra{\psi}</code></td><td>⟨ψ| ブラ</td></tr>
+      <tr><td><code>\ket{\psi}</code></td><td>|ψ⟩ ケット</td></tr>
+      <tr><td><code>\braket{\phi}{\psi}</code></td><td>⟨φ|ψ⟩ 内積</td></tr>
+    </table>
+
+    <h4>その他</h4>
+    <table>
+      <tr><th>マクロ</th><th>説明</th></tr>
+      <tr><td><code>\eps</code></td><td>ε (varepsilon)</td></tr>
+      <tr><td><code>\vphi</code></td><td>φ (varphi)</td></tr>
+      <tr><td><code>\inv{A}</code></td><td>A⁻¹ 逆元</td></tr>
+      <tr><td><code>\conj{z}</code></td><td>z̄ 共役</td></tr>
+      <tr><td><code>\transpose{A}</code></td><td>Aᵀ 転置</td></tr>
+    </table>
+
+    <h4>キーボードショートカット</h4>
+    <table>
+      <tr><td><code>Ctrl/⌘ + S</code></td><td>エクスポートを開く</td></tr>
+      <tr><td><code>Ctrl/⌘ + D</code></td><td>モード切替 (Display ↔ Inline)</td></tr>
+      <tr><td><code>Escape</code></td><td>モーダルを閉じる</td></tr>
+    </table>
+
+    <div class="help-close">
+      <button class="btn" id="help-close-btn">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ===== Elements =====
+  const input = document.getElementById('latex-input');
+  const preview = document.getElementById('preview');
+  const previewWrapper = document.getElementById('preview-wrapper');
+  const renderStatus = document.getElementById('render-status');
+  const charCount = document.getElementById('char-count');
+  const mathMode = document.getElementById('math-mode');
+  const btnExport = document.getElementById('btn-export');
+  const btnHelp = document.getElementById('btn-help');
+  const btnTheme = document.getElementById('btn-theme');
+  const exportModal = document.getElementById('export-modal');
+  const exportFormat = document.getElementById('export-format');
+  const exportScale = document.getElementById('export-scale');
+  const exportBg = document.getElementById('export-bg');
+  const exportPreview = document.getElementById('export-preview');
+  const exportDownload = document.getElementById('export-download');
+  const exportCancel = document.getElementById('export-cancel');
+  const scaleField = document.getElementById('scale-field');
+  const helpOverlay = document.getElementById('help-overlay');
+  const helpCloseBtn = document.getElementById('help-close-btn');
+  const divider = document.getElementById('divider');
+  const editorPane = document.getElementById('editor-pane');
+  const previewPane = document.getElementById('preview-pane');
+  const iconSun = document.getElementById('icon-sun');
+  const iconMoon = document.getElementById('icon-moon');
+
+  // ===== State =====
+  let debounceTimer = null;
+  let isRendering = false;
+  let currentSvgElement = null;
+
+  // ===== Theme =====
+  function initTheme() {
+    const saved = localStorage.getItem('latex-renderer-theme');
+    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      iconSun.style.display = 'none';
+      iconMoon.style.display = 'block';
+    }
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (isDark) {
+      document.documentElement.removeAttribute('data-theme');
+      iconSun.style.display = 'block';
+      iconMoon.style.display = 'none';
+      localStorage.setItem('latex-renderer-theme', 'light');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      iconSun.style.display = 'none';
+      iconMoon.style.display = 'block';
+      localStorage.setItem('latex-renderer-theme', 'dark');
+    }
+  }
+
+  // ===== Rendering =====
+  function setStatus(state, text) {
+    const dotClass = state === 'ready' ? 'ready' : state === 'rendering' ? 'rendering' : 'error';
+    renderStatus.innerHTML = `<span class="status-dot ${dotClass}"></span> ${text}`;
+  }
+
+  async function renderLatex() {
+    const latex = input.value.trim();
+
+    if (!latex) {
+      preview.innerHTML = '<div class="placeholder-text">左のエディタに数式を入力すると<br>ここにレンダリングされます</div>';
+      currentSvgElement = null;
+      setStatus('ready', '準備完了');
+      return;
+    }
+
+    if (!window.MathJax || !window.MathJax.tex2svg) {
+      setStatus('error', 'MathJax 読み込み中...');
+      setTimeout(renderLatex, 500);
+      return;
+    }
+
+    isRendering = true;
+    setStatus('rendering', 'レンダリング中...');
+
+    try {
+      const isDisplay = mathMode.value === 'display';
+      // Clear MathJax internal cache for re-rendering
+      MathJax.texReset();
+
+      const node = await MathJax.tex2svgPromise(latex, { display: isDisplay });
+
+      // Check for errors
+      const errorNode = node.querySelector('[data-mjx-error]');
+      if (errorNode) {
+        const errorMsg = errorNode.getAttribute('data-mjx-error');
+        preview.innerHTML = `<div class="error-message">⚠ ${escapeHtml(errorMsg)}</div>`;
+        currentSvgElement = null;
+        setStatus('error', 'エラー');
+      } else {
+        // Remove assistive MathML to prevent native browser rendering artifacts
+        const assistiveMml = node.querySelector('mjx-assistive-mml');
+        if (assistiveMml) assistiveMml.remove();
+
+        preview.innerHTML = '';
+        preview.appendChild(node);
+        currentSvgElement = node.querySelector('svg');
+        setStatus('ready', '完了');
+      }
+    } catch (err) {
+      preview.innerHTML = `<div class="error-message">⚠ ${escapeHtml(err.message || String(err))}</div>`;
+      currentSvgElement = null;
+      setStatus('error', 'エラー');
+    }
+
+    isRendering = false;
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function debouncedRender() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(renderLatex, 300);
+  }
+
+  // ===== Export =====
+  function getSvgString() {
+    if (!currentSvgElement) return null;
+    const clone = currentSvgElement.cloneNode(true);
+    // Ensure SVG has proper namespace
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  function downloadSvg() {
+    const svgString = getSvgString();
+    if (!svgString) return;
+
+    const bg = exportBg.value;
+    let finalSvg = svgString;
+    if (bg !== 'transparent') {
+      // Add background rect
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(svgString, 'image/svg+xml');
+      const svg = doc.documentElement;
+      const rect = doc.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('width', '100%');
+      rect.setAttribute('height', '100%');
+      rect.setAttribute('fill', bg);
+      svg.insertBefore(rect, svg.firstChild);
+      finalSvg = new XMLSerializer().serializeToString(svg);
+    }
+
+    const blob = new Blob([finalSvg], { type: 'image/svg+xml;charset=utf-8' });
+    downloadBlob(blob, 'latex-render.svg');
+  }
+
+  function downloadPng() {
+    const svgString = getSvgString();
+    if (!svgString) return;
+
+    const scale = parseInt(exportScale.value, 10);
+    const bg = exportBg.value;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+
+    img.onload = function() {
+      canvas.width = img.naturalWidth * scale;
+      canvas.height = img.naturalHeight * scale;
+
+      if (bg !== 'transparent') {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(function(blob) {
+        if (blob) downloadBlob(blob, 'latex-render.png');
+      }, 'image/png');
+    };
+
+    img.onerror = function() {
+      alert('PNG変換に失敗しました。');
+    };
+
+    const encoded = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgString)));
+    img.src = encoded;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function updateExportPreview() {
+    if (!currentSvgElement) {
+      exportPreview.innerHTML = '<span style="color:var(--text-secondary); font-size:13px;">レンダリングされた数式がありません</span>';
+      return;
+    }
+    const clone = currentSvgElement.cloneNode(true);
+    clone.style.maxWidth = '100%';
+    clone.style.maxHeight = '180px';
+    exportPreview.innerHTML = '';
+    exportPreview.appendChild(clone);
+  }
+
+  function openExportModal() {
+    if (!currentSvgElement) {
+      alert('エクスポートする数式がありません。先に数式を入力してください。');
+      return;
+    }
+    updateExportPreview();
+    updateScaleVisibility();
+    exportModal.classList.add('active');
+  }
+
+  function closeExportModal() {
+    exportModal.classList.remove('active');
+  }
+
+  function updateScaleVisibility() {
+    scaleField.style.display = exportFormat.value === 'png' ? 'block' : 'none';
+  }
+
+  // ===== Resizable Divider =====
+  function initDivider() {
+    let isResizing = false;
+    let startX = 0;
+    let startEditorWidth = 0;
+
+    divider.addEventListener('mousedown', function(e) {
+      isResizing = true;
+      startX = e.clientX;
+      startEditorWidth = editorPane.getBoundingClientRect().width;
+      divider.classList.add('active');
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', function(e) {
+      if (!isResizing) return;
+      const mainWidth = editorPane.parentElement.getBoundingClientRect().width;
+      const delta = e.clientX - startX;
+      const newWidth = startEditorWidth + delta;
+      const minW = 200;
+      const maxW = mainWidth - 200 - 5;
+      const clampedWidth = Math.max(minW, Math.min(maxW, newWidth));
+      const pct = (clampedWidth / mainWidth) * 100;
+      editorPane.style.flex = 'none';
+      editorPane.style.width = pct + '%';
+      previewPane.style.flex = '1';
+    });
+
+    document.addEventListener('mouseup', function() {
+      if (!isResizing) return;
+      isResizing = false;
+      divider.classList.remove('active');
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    });
+  }
+
+  // ===== Keyboard Shortcuts =====
+  function initKeyboardShortcuts() {
+    document.addEventListener('keydown', function(e) {
+      const mod = e.metaKey || e.ctrlKey;
+
+      // Ctrl/Cmd + S → Export
+      if (mod && e.key === 's') {
+        e.preventDefault();
+        openExportModal();
+      }
+
+      // Ctrl/Cmd + D → Toggle math mode
+      if (mod && e.key === 'd') {
+        e.preventDefault();
+        mathMode.value = mathMode.value === 'display' ? 'inline' : 'display';
+        debouncedRender();
+      }
+
+      // Escape → Close modals
+      if (e.key === 'Escape') {
+        closeExportModal();
+        helpOverlay.classList.remove('active');
+      }
+    });
+  }
+
+  // ===== Tab key in textarea =====
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = this.selectionStart;
+      const end = this.selectionEnd;
+      this.value = this.value.substring(0, start) + '  ' + this.value.substring(end);
+      this.selectionStart = this.selectionEnd = start + 2;
+    }
+  });
+
+  // ===== Event Listeners =====
+  input.addEventListener('input', function() {
+    charCount.textContent = this.value.length + ' chars';
+    debouncedRender();
+  });
+
+  mathMode.addEventListener('change', debouncedRender);
+  btnExport.addEventListener('click', openExportModal);
+  btnTheme.addEventListener('click', toggleTheme);
+  btnHelp.addEventListener('click', function() {
+    helpOverlay.classList.add('active');
+  });
+
+  helpCloseBtn.addEventListener('click', function() {
+    helpOverlay.classList.remove('active');
+  });
+
+  helpOverlay.addEventListener('click', function(e) {
+    if (e.target === helpOverlay) {
+      helpOverlay.classList.remove('active');
+    }
+  });
+
+  exportCancel.addEventListener('click', closeExportModal);
+
+  exportModal.addEventListener('click', function(e) {
+    if (e.target === exportModal) closeExportModal();
+  });
+
+  exportFormat.addEventListener('change', updateScaleVisibility);
+
+  exportDownload.addEventListener('click', function() {
+    if (exportFormat.value === 'svg') {
+      downloadSvg();
+    } else {
+      downloadPng();
+    }
+    closeExportModal();
+  });
+
+  // ===== Init =====
+  initTheme();
+  initDivider();
+  initKeyboardShortcuts();
+
+  // Focus editor on load
+  input.focus();
+
+  // Save/restore editor content
+  const saved = localStorage.getItem('latex-renderer-content');
+  if (saved) {
+    input.value = saved;
+    charCount.textContent = saved.length + ' chars';
+    // Wait for MathJax to load, then render
+    function tryRender() {
+      if (window.MathJax && window.MathJax.tex2svg) {
+        renderLatex();
+      } else {
+        setTimeout(tryRender, 200);
+      }
+    }
+    tryRender();
+  }
+
+  // Auto-save content
+  setInterval(function() {
+    localStorage.setItem('latex-renderer-content', input.value);
+  }, 2000);
+
+})();
+</script>
+
+</body>
+</html>
